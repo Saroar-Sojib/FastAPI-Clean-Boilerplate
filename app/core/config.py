@@ -7,12 +7,12 @@ from dotenv import load_dotenv
 
 load_dotenv(".env")
 
-if os.path.exists('/.dockerenv'):
-    print("Running in DOCKER mode.")
-    load_dotenv(".env.docker", override=True)
-else:
-    print("Running in LOCAL mode.")
-    load_dotenv(".env.local", override=True)
+# if os.path.exists('/.dockerenv'):
+#     print("Running in DOCKER mode.")
+#     load_dotenv(".env.docker", override=True)
+# else:
+#     print("Running in LOCAL mode.")
+#     load_dotenv(".env.local", override=True)
 
 
 

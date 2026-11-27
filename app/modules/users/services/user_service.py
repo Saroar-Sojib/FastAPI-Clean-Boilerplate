@@ -95,7 +95,7 @@ class UserService:
         if not user:
             return None
 
-        data = payload.model_dump(exclude_unset=True)
+        data = payload.model_dump(exclude_unset=True, exclude={"role_ids"})
 
         if "email" in data and await self.repo.exists_by_email(data["email"], user_id):
             raise HTTPException(

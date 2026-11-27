@@ -2,28 +2,46 @@ from sqlalchemy import event, inspect
 from app.modules.audit.models.audit_log import AuditLog
 from app.core.user_context import current_user_id
 from app.infrastructure.database import Base
-from datetime import datetime, date
+from sqlalchemy.orm import RelationshipProperty
+from datetime import datetime, date, time
+from decimal import Decimal
+from enum import Enum
+from uuid import UUID
 
 # Tables to exclude from audit logging
 EXCLUDE_TABLES = {"res_users","audit_logs","chat_messages"}
 
 
-def _serialize(obj):
-    """Serialize a SQLAlchemy model instance to a dict, handling datetime objects."""
-    def serialize_value(value):
-        if isinstance(value, (datetime, date)):
-            return value.isoformat()
+def _serialize_value(value):
+    """Convert any value into something JSON-serializable."""
+    if value is None or isinstance(value, (str, int, float, bool)):
         return value
+    if isinstance(value, (datetime, date, time)):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, Base):
+        # Related ORM object -> store its primary key
+        return getattr(value, "id", str(value))
+    if isinstance(value, dict):
+        return {str(k): _serialize_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_serialize_value(v) for v in value]
+    return str(value)
 
-    return {c.key: serialize_value(getattr(obj, c.key)) for c in inspect(obj).mapper.column_attrs}
+
+def _serialize(obj):
+    """Serialize a SQLAlchemy model instance's columns to a dict."""
+    return {c.key: _serialize_value(getattr(obj, c.key)) for c in inspect(obj).mapper.column_attrs}
+
 
 def _serialize_dict(d: dict):
     """Convert dict values to JSON-serializable format."""
-    def serialize_value(value):
-        if isinstance(value, (datetime, date)):
-            return value.isoformat()
-        return value
-    return {k: serialize_value(v) for k, v in d.items()}
+    return {k: _serialize_value(v) for k, v in d.items()}
 
 def _insert_audit_log(connection, **values):
     """Insert an audit log record using the given connection."""
@@ -53,9 +71,18 @@ def after_update(mapper, connection, target):
         state = inspect(target)
         old, new = {}, {}
         for attr in state.attrs:
-            if attr.history.has_changes():
-                old[attr.key] = attr.history.deleted[0] if attr.history.deleted else None
-                new[attr.key] = attr.history.added[0] if attr.history.added else None
+            hist = attr.history
+            if not hist.has_changes():
+                continue
+            prop = mapper.attrs.get(attr.key)
+            if isinstance(prop, RelationshipProperty) and prop.uselist:
+                # Collection (e.g. many-to-many): log full before/after lists
+                unchanged = list(hist.unchanged or [])
+                old[attr.key] = unchanged + list(hist.deleted or [])
+                new[attr.key] = unchanged + list(hist.added or [])
+            else:
+                old[attr.key] = hist.deleted[0] if hist.deleted else None
+                new[attr.key] = hist.added[0] if hist.added else None
         if old:  # Only log if there were actual changes
             _insert_audit_log(
                 connection,

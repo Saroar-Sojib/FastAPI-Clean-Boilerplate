@@ -37,9 +37,9 @@ class UserRepository:
     async def update(self, user: User, data: dict) -> User:
         for key, value in data.items():
             setattr(user, key, value)
-        await self.db.flush()
-        await self.db.refresh(user)
-        return await self.get_by_id(user.id)
+        user_id = user.id
+        await self.db.commit()
+        return await self.get_by_id(user_id)
 
     async def delete(self, user: User) -> None:
         await self.db.delete(user)
@@ -50,6 +50,8 @@ class UserRepository:
             select(User)
             .options(selectinload(User.roles).selectinload(Role.permissions))
             .where(User.id == user_id)
+            # Force reload of already-loaded/expired objects in the identity map
+            .execution_options(populate_existing=True)
         )
         return result.scalar_one_or_none()
 
@@ -110,12 +112,13 @@ class UserRepository:
         roles = result.scalars().all()
 
         user.roles = roles
+        user_id = user.id
         await self.db.commit()
-        await self.db.refresh(user)
-        return user
+        # Re-fetch with roles + permissions eagerly loaded (no lazy IO in async)
+        return await self.get_by_id(user_id)
 
     async def unassign_roles(self, user: User) -> User:
         user.roles = []
+        user_id = user.id
         await self.db.commit()
-        await self.db.refresh(user)
-        return user
+        return await self.get_by_id(user_id)
