@@ -1,18 +1,23 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional,List
+from typing import Optional
+
+from pydantic import BaseModel, EmailStr, Field
+
 
 class UserCreate(BaseModel):
+    """Admin-provisioned user (``POST /users``). Self sign-up is ``/auth/signup``."""
+
     email: EmailStr
-    password: str
-    user_name: str
-    full_name: str | None
+    password: str = Field(min_length=8)
+    username: Optional[str] = Field(default=None, max_length=50)
+    full_name: Optional[str] = Field(default=None, max_length=100)
+
 
 class UserUpdate(BaseModel):
-    email: Optional[str] = None
-    username: Optional[str] = None
-    full_name: Optional[str] = None
-    role_ids: Optional[List[int]] = None
+    email: Optional[EmailStr] = None
+    username: Optional[str] = Field(default=None, max_length=50)
+    full_name: Optional[str] = Field(default=None, max_length=100)
+    is_active: Optional[bool] = None
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
+
+class PasswordResetRequest(BaseModel):
+    new_password: str = Field(min_length=8)

@@ -16,3 +16,4 @@ virtualenv/
 .pyenv/
 pipenv/
 minio_data/
+.claude/settings.local.json

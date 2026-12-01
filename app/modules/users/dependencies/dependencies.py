@@ -1,37 +1,22 @@
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+"""Service factories for the users module.
+
+Authentication lives in ``app.core.dependencies.get_current_user``;
+authorization in ``app.modules.rbac.dependencies.require_permission``.
+"""
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
+
 from app.infrastructure.database import get_db
-from app.core.security import decode_token
-from app.modules.users.models.user import User
-from app.modules.users.repositories.token_blacklist_repository import TokenBlacklistRepository
+from app.infrastructure.redis import get_redis
+from app.modules.users.services.user_admin_service import UserAdminService
+from app.modules.users.services.user_service import UserService
 
-auth_scheme = HTTPBearer(auto_error=True)
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(auth_scheme),
-    db: AsyncSession = Depends(get_db)
-) -> int:
-    token = credentials.credentials
+def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
+    return UserService(db)
 
-    try:
-        payload = decode_token(token)
-        user_id = int(payload.get("sub"))
-        jti = payload.get("jti")
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
-    token_repo = TokenBlacklistRepository(db)
-    if jti and await token_repo.is_blacklisted(jti):
-        raise HTTPException(status_code=401, detail="Token revoked")
-
-    result = await db.execute(
-        select(User).where(User.id == user_id, User.is_active == True)
-    )
-    user = result.scalars().first()
-
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found or inactive")
-
-    return user.id
+def get_user_admin_service(
+    request: Request, db: AsyncSession = Depends(get_db)
+) -> UserAdminService:
+    return UserAdminService(db, get_redis(request))

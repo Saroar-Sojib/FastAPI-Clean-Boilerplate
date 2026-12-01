@@ -83,9 +83,37 @@ docker-compose exec app alembic upgrade head
 
 ---
 
+## Auth & RBAC
+
+Single-tenant RBAC: `user -> roles -> (resource, action) permissions`.
+
+* **Modules:** `auth` (sign-in/tokens), `users` (identity/profile), `rbac` (roles, permissions, assignments, resolver).
+* **Guard an endpoint:** `actor: User = Depends(require_permission("client", "update"))` from `app.modules.rbac.dependencies`.
+* **Default roles** (`app/modules/rbac/constants.py`): `super_admin` (everything), `admin` (everything except `role:manage`), `auditor` (read-only), `user` (self-service; given on sign-up).
+* **Caching:** each user's permission set is cached in Redis for 5 minutes and invalidated on any role/permission/assignment change.
+* **Logout / revocation** is Redis-backed. Without Redis the app still works, but logout is not enforced until tokens expire.
+
+First-time setup after `alembic upgrade head`:
+
+```bash
+python -m scripts.seed_rbac                                 # default roles + permissions (idempotent)
+python -m scripts.bootstrap_super_admin you@example.com     # make a user super_admin
+```
+
+Adding a new permission: add `(resource, action, name)` to `DEFAULT_PERMISSIONS` (and to a role in `ROLE_GRANTS`), then re-run `seed_rbac`.
+
+| Endpoint | Permission |
+|---|---|
+| `POST /api/v1/auth/signup, /signin, /refresh` | public |
+| `POST /api/v1/auth/logout, /logout-all, /change-password`, `GET /api/v1/auth/me` | any signed-in user |
+| `/api/v1/users/*` | `user:read/create/update/delete` |
+| `/api/v1/rbac/{roles,permissions}/*`, `/api/v1/rbac/users/{id}/roles` | `role:read` / `role:manage` |
+
+---
+
 ## Usage
 
-* **Authentication:** Obtain JWT token via `/auth/login`
+* **Authentication:** Obtain JWT tokens via `POST /api/v1/auth/signin`
 * **Client API:** Use API key for client access to `/client/chat` endpoints
 * **Chat Management:** Create, read, and manage chat sessions and messages
 * **Rate Limit:** Requests automatically limited per client/user
