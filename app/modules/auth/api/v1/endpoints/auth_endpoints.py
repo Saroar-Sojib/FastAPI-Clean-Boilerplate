@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_claims, get_current_user
@@ -7,11 +7,14 @@ from app.infrastructure.redis import get_redis
 from app.modules.auth.schemas.auth_schemas import (
     ChangePasswordRequest,
     CurrentUserResponse,
+    ForgotPasswordRequest,
     LogoutRequest,
     RefreshRequest,
+    ResetPasswordRequest,
     SigninRequest,
     SignupRequest,
     TokenResponse,
+    VerifyEmailRequest,
 )
 from app.modules.auth.services.auth_service import AuthService
 from app.modules.users.models.user import User
@@ -25,8 +28,16 @@ def get_auth_service(request: Request, db: AsyncSession = Depends(get_db)) -> Au
 
 
 @router.post("/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def signup(payload: SignupRequest, service: AuthService = Depends(get_auth_service)):
-    return await service.signup(payload)
+async def signup(
+    payload: SignupRequest,
+    background: BackgroundTasks,
+    service: AuthService = Depends(get_auth_service),
+):
+    user = await service.signup(payload)
+    email = await service.request_email_verification(user)
+    if email:
+        background.add_task(email.send)
+    return user
 
 
 @router.post("/signin", response_model=TokenResponse)
@@ -73,3 +84,45 @@ async def me(
     service: AuthService = Depends(get_auth_service),
 ):
     return await service.me(user)
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    background: BackgroundTasks,
+    service: AuthService = Depends(get_auth_service),
+):
+    email = await service.forgot_password(str(payload.email))
+    if email:
+        background.add_task(email.send)
+    # Same answer whether or not the account exists.
+    return {"detail": "If that email is registered, a reset link has been sent"}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    payload: ResetPasswordRequest, service: AuthService = Depends(get_auth_service)
+):
+    await service.reset_password(payload.token, payload.new_password)
+    return {"detail": "Password has been reset; sign in again"}
+
+
+@router.post("/verify-email/request", status_code=status.HTTP_202_ACCEPTED)
+async def request_email_verification(
+    background: BackgroundTasks,
+    user: User = Depends(get_current_user),
+    service: AuthService = Depends(get_auth_service),
+):
+    email = await service.request_email_verification(user)
+    if email is None:
+        return {"detail": "Email is already verified"}
+    background.add_task(email.send)
+    return {"detail": "Verification email sent"}
+
+
+@router.post("/verify-email")
+async def verify_email(
+    payload: VerifyEmailRequest, service: AuthService = Depends(get_auth_service)
+):
+    await service.verify_email(payload.token)
+    return {"detail": "Email verified"}

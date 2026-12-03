@@ -1,4 +1,5 @@
-from typing import List
+from datetime import datetime
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -9,6 +10,7 @@ class UserResponse(BaseModel):
     username: str | None
     full_name: str | None
     is_active: bool
+    email_verified_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 

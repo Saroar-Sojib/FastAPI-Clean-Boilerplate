@@ -9,10 +9,8 @@ from app.infrastructure.database import Base
 import app.modules.users.models  # noqa: F401
 import app.modules.rbac.models  # noqa: F401
 import app.modules.audit.models.audit_log  # noqa: F401
-import app.modules.clients.models.client  # noqa: F401
-import app.modules.clients.models.external_user  # noqa: F401
-import app.modules.chat_management.models.chat_session  # noqa: F401
-import app.modules.chat_management.models.chat_message  # noqa: F401
+import app.modules.auth.models  # noqa: F401
+import app.modules.file_storage_management.models  # noqa: F401
 from app.core.config import settings
 
 # this is the Alembic Config object, which provides

@@ -8,7 +8,7 @@ Guard an endpoint::
 
 Branch inside service code::
 
-    if await user_can(db, redis, user.id, "client", "delete"):
+    if await user_can(db, redis, user.id, "file", "delete"):
         ...
 """
 from fastapi import Depends, HTTPException, Request, status

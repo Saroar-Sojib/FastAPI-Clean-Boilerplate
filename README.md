@@ -1,19 +1,19 @@
 # FastAPI Clean Boilerplate
 
-A **modern, secure, and production-ready chat management system** built with **FastAPI** using **Clean Architecture** principles. This boilerplate covers all essential backend features for a scalable chat application, making it ideal for startups, projects, or learning advanced backend patterns.
+A **modern, secure, and production-ready backend boilerplate** built with **FastAPI** using **Clean Architecture** principles. It covers the essentials every backend needs (auth, RBAC, audit log, file storage), so you can start building your own domain modules right away.
+
+> Looking for the LLM gateway / client API-key / chat management example? It lives on the `example/llm-saas` branch.
 
 ---
 
 ## Features
 
-* **JWT Authentication** – Secure token-based authentication for users and clients.
+* **JWT Authentication** – Secure token-based authentication with Redis-backed logout/revocation.
+* **Password Reset & Email Verification** – Single-use, hashed, expiring email links.
 * **Role-Based Access Control (RBAC)** – Granular permissions for users and roles.
-* **Rate Limiting** – Protects APIs from abuse and ensures fair usage.
-* **Redis Integration** – Caching for fast responses and session management.
-* **MinIO Integration** – S3-compatible object storage for chat attachments.
-* **Client API Keys** – Support for client-specific API keys for external access.
-* **LLM Calls Integration** – Ready for Large Language Model (LLM) calls in chat.
-* **Chat Management** – Fully structured chat flows, message storage, and management.
+* **Redis Integration** – Permission cache and token denylist.
+* **File Storage** – MinIO (S3-compatible) uploads with per-file ownership, size limit and checksums.
+* **Audit Log** – Automatic CREATE/UPDATE/DELETE history.
 * **Clean Architecture** – Separation of concerns: controllers, services, repositories, and models.
 * **Docker-Ready** – Start the project quickly with Docker Compose.
 * **Alembic Migrations** – Database migrations for schema management.
@@ -24,7 +24,7 @@ A **modern, secure, and production-ready chat management system** built with **F
 
 * **Backend:** FastAPI
 * **Database:** PostgreSQL / SQLite (configurable)
-* **Cache & Rate Limit:** Redis
+* **Cache:** Redis
 * **Storage:** MinIO (S3-compatible)
 * **Authentication:** JWT / OAuth2-ready
 * **Other Tools:** Pydantic, Alembic, HTTPX, Docker
@@ -43,7 +43,7 @@ fastapi-clean-boilerplate/
 │   ├── repositories/    # Database access layer
 |   ├── schemas/         # Pydantic 
 │   ├── models/          # Pydantic & ORM models
-│   ├── workers/         # Background tasks (Redis, LLM calls)
+│   ├── workers/         # Background tasks
 │   └── main.py          # FastAPI app entry point
 │
 ├── migrations/          # Database migrations (Alembic)
@@ -88,7 +88,7 @@ docker-compose exec app alembic upgrade head
 Single-tenant RBAC: `user -> roles -> (resource, action) permissions`.
 
 * **Modules:** `auth` (sign-in/tokens), `users` (identity/profile), `rbac` (roles, permissions, assignments, resolver).
-* **Guard an endpoint:** `actor: User = Depends(require_permission("client", "update"))` from `app.modules.rbac.dependencies`.
+* **Guard an endpoint:** `actor: User = Depends(require_permission("user", "update"))` from `app.modules.rbac.dependencies`.
 * **Default roles** (`app/modules/rbac/constants.py`): `super_admin` (everything), `admin` (everything except `role:manage`), `auditor` (read-only), `user` (self-service; given on sign-up).
 * **Caching:** each user's permission set is cached in Redis for 5 minutes and invalidated on any role/permission/assignment change.
 * **Logout / revocation** is Redis-backed. Without Redis the app still works, but logout is not enforced until tokens expire.
@@ -108,16 +108,30 @@ Adding a new permission: add `(resource, action, name)` to `DEFAULT_PERMISSIONS`
 | `POST /api/v1/auth/logout, /logout-all, /change-password`, `GET /api/v1/auth/me` | any signed-in user |
 | `/api/v1/users/*` | `user:read/create/update/delete` |
 | `/api/v1/rbac/{roles,permissions}/*`, `/api/v1/rbac/users/{id}/roles` | `role:read` / `role:manage` |
+| `POST /api/v1/auth/forgot-password, /reset-password, /verify-email` | public (token from the email) |
+| `POST /api/v1/auth/verify-email/request` | any signed-in user |
+| `/api/v1/files/*` | `file:read/create/delete`, own files only; `file:manage` for everyone's |
 
 ---
 
 ## Usage
 
 * **Authentication:** Obtain JWT tokens via `POST /api/v1/auth/signin`
-* **Client API:** Use API key for client access to `/client/chat` endpoints
-* **Chat Management:** Create, read, and manage chat sessions and messages
-* **Rate Limit:** Requests automatically limited per client/user
-* **File Storage:** Upload chat attachments to MinIO
+* **Users & RBAC:** Manage users, roles and permissions under `/api/v1/users` and `/api/v1/rbac`
+* **Audit Log:** Read change history under the audit endpoints
+* **File Storage:** `POST /api/v1/files/` (multipart) to upload, `GET /api/v1/files/{id}/url` for a 1-hour download link
+* **Password reset:** `POST /auth/forgot-password` emails `{FRONTEND_URL}/reset-password?token=...`; the frontend posts the token and new password to `POST /auth/reset-password`
+* **Email verification:** sent on signup (and via `POST /auth/verify-email/request`); the frontend posts the token to `POST /auth/verify-email`
+
+Optional settings (`.env`):
+
+| Variable | Default | |
+|---|---|---|
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_STARTTLS` | unset, 587, -, -, `no-reply@example.com`, true | Without `SMTP_HOST`, emails are written to the log instead of sent |
+| `FRONTEND_URL` | `http://localhost:3000` | Base of the links in emails |
+| `PASSWORD_RESET_TOKEN_MINUTES` | 30 | |
+| `EMAIL_VERIFY_TOKEN_HOURS` | 24 | |
+| `MAX_UPLOAD_SIZE_MB` | 10 | |
 
 ---
 
@@ -142,7 +156,7 @@ This project is licensed under the **MIT License** – see the [LICENSE](LICENSE
 ## Acknowledgements
 
 * [FastAPI](https://fastapi.tiangolo.com/) – High-performance Python framework
-* [Redis](https://redis.io/) – In-memory caching and rate limiting
+* [Redis](https://redis.io/) – In-memory caching
 * [MinIO](https://min.io/) – Object storage
 * [JWT](https://jwt.io/) – Secure token-based authentication
 * [Docker](https://www.docker.com/) – Containerized deployment
@@ -155,8 +169,7 @@ This project is licensed under the **MIT License** – see the [LICENSE](LICENSE
 This project demonstrates:
 
 * **Advanced backend engineering** with FastAPI and clean architecture
-* **Scalable system design** with caching, rate limiting, and storage
-* **Security-first mindset** using JWT, RBAC, and client API keys
-* **Integration-ready design** for modern workflows including LLM calls
+* **Scalable system design** with caching and object storage
+* **Security-first mindset** using JWT, token revocation and RBAC
 * **Production-ready setup** using Docker and Alembic migrations
 

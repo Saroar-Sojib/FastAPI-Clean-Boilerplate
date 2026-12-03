@@ -12,8 +12,6 @@ from app.core.exception_handlers import register_exception_handlers
 from app.infrastructure.redis import create_redis_client
 from app.modules.audit.api.v1.router import router as audit_log_router
 from app.modules.auth.api.v1.router import router as auth_router
-from app.modules.chat_management.api.v1.router import router as chat_management_router
-from app.modules.clients.api.v1.router import router as client_router
 from app.modules.file_storage_management.api.v1.router import router as minio_router
 from app.modules.rbac.api.v1.router import router as rbac_router
 from app.modules.users.api.v1.router import router as users_router
@@ -47,10 +45,8 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(rbac_router)
-app.include_router(client_router)
 app.include_router(audit_log_router)
 app.include_router(minio_router)
-app.include_router(chat_management_router)
 
 register_exception_handlers(app)
 

@@ -9,7 +9,8 @@ from enum import Enum
 from uuid import UUID
 
 # Tables to exclude from audit logging
-EXCLUDE_TABLES = {"res_users","audit_logs","chat_messages"}
+# one_time_tokens: token hashes have no business in the audit trail.
+EXCLUDE_TABLES = {"res_users", "audit_logs", "one_time_tokens"}
 
 
 def _serialize_value(value):
@@ -43,6 +44,16 @@ def _serialize_dict(d: dict):
     """Convert dict values to JSON-serializable format."""
     return {k: _serialize_value(v) for k, v in d.items()}
 
+def _record_id(target):
+    """Single-column integer PK, else None (composite keys such as user_role
+    have no ``id``; their key columns are still in old_data/new_data)."""
+    pk = inspect(target).mapper.primary_key
+    if len(pk) != 1:
+        return None
+    value = getattr(target, pk[0].key, None)
+    return value if isinstance(value, int) else None
+
+
 def _insert_audit_log(connection, **values):
     """Insert an audit log record using the given connection."""
     connection.execute(AuditLog.__table__.insert().values(**values))
@@ -58,7 +69,7 @@ def after_insert(mapper, connection, target):
             user_id=current_user_id.get(),
             action="CREATE",
             table_name=target.__tablename__,
-            record_id=getattr(target, "id"),
+            record_id=_record_id(target),
             old_data=None,
             new_data=_serialize(target),
         )
@@ -89,7 +100,7 @@ def after_update(mapper, connection, target):
                 user_id=current_user_id.get(),
                 action="UPDATE",
                 table_name=target.__tablename__,
-                record_id=getattr(target, "id"),
+                record_id=_record_id(target),
                 old_data=_serialize_dict(old),
                 new_data=_serialize_dict(new),
             )
@@ -105,7 +116,7 @@ def after_delete(mapper, connection, target):
             user_id=current_user_id.get(),
             action="DELETE",
             table_name=target.__tablename__,
-            record_id=getattr(target, "id"),
+            record_id=_record_id(target),
             old_data=_serialize(target),
             new_data=None,
         )

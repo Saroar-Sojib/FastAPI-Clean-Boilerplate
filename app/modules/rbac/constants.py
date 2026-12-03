@@ -34,12 +34,7 @@ DEFAULT_PERMISSIONS: list[tuple[str, str, str]] = [
     ("file", "read", "Read files"),
     ("file", "create", "Upload files"),
     ("file", "delete", "Delete files"),
-    ("client", "read", "Read API clients"),
-    ("client", "create", "Create API clients"),
-    ("client", "update", "Update API clients / rotate keys"),
-    ("client", "delete", "Delete API clients"),
-    ("chat", "read", "Read chat messages"),
-    ("chat", "create", "Send LLM requests"),
+    ("file", "manage", "Read and delete every user's files"),
 ]
 
 # Governance actions only super_admin holds, however the catalog grows.
@@ -57,12 +52,9 @@ ROLE_GRANTS: dict[str, set[tuple[str, str]]] = {
     "admin": ALL_PERMISSIONS - RESERVED_PERMISSIONS,
     "auditor": {(r, a) for r, a in ALL_PERMISSIONS if a == "read"},
     DEFAULT_USER_ROLE: {
-        ("client", "read"),
-        ("client", "create"),
-        ("client", "update"),
-        ("chat", "read"),
-        ("chat", "create"),
+        # Scoped to their own files by FileService; file:manage lifts that.
         ("file", "read"),
         ("file", "create"),
+        ("file", "delete"),
     },
 }

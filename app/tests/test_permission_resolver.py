@@ -85,7 +85,7 @@ def test_no_roles_means_no_access():
 
 def test_result_is_cached_in_redis():
     redis = FakeRedis()
-    r = make_resolver(redis, perms={("chat", "create")})
+    r = make_resolver(redis, perms={("file", "create")})
     run(r.resolve_set(7))
     run(r.resolve_set(7))
     assert r.db_hits == 1

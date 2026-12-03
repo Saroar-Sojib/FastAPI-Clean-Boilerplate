@@ -43,6 +43,8 @@ class UserAdminService:
         if "email" in data:
             data["email"] = str(data["email"])
         await self._assert_unique(data.get("email"), data.get("username"), user_id)
+        if "email" in data and data["email"] != user.email:
+            data["email_verified_at"] = None
 
         deactivating = data.get("is_active") is False and user.is_active
         user = await self.repo.update(user, data)

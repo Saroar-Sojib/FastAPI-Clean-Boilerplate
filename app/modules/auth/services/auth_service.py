@@ -1,10 +1,18 @@
 import logging
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.token_denylist import assert_not_revoked, revoke_all_for_user, revoke_token
 from app.core.tokens import REFRESH_TYPE, claims_user_id, create_token_pair, decode_token
+from app.infrastructure.email import send_email
+from app.modules.auth.repositories.one_time_token_repository import (
+    EMAIL_VERIFY,
+    PASSWORD_RESET,
+    OneTimeTokenRepository,
+)
 from app.modules.auth.schemas.auth_schemas import CurrentUserResponse, SignupRequest
 from app.modules.rbac.constants import DEFAULT_USER_ROLE
 from app.modules.rbac.repositories.role_repository import RoleRepository
@@ -19,6 +27,17 @@ from app.modules.users.services.user_admin_service import UserAdminService
 logger = logging.getLogger(__name__)
 
 _INVALID_CREDENTIALS = HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
+_INVALID_LINK = HTTPException(status.HTTP_400_BAD_REQUEST, "Link is invalid or has expired")
+
+
+class PendingEmail:
+    """An email to send after the response, via FastAPI ``BackgroundTasks``."""
+
+    def __init__(self, to: str, subject: str, body: str):
+        self.to, self.subject, self.body = to, subject, body
+
+    async def send(self) -> None:
+        await send_email(self.to, self.subject, self.body)
 
 
 class AuthService:
@@ -26,6 +45,7 @@ class AuthService:
         self.db = db
         self.redis = redis
         self.users = UserRepository(db)
+        self.tokens = OneTimeTokenRepository(db)
 
     async def signup(self, payload: SignupRequest) -> User:
         """Create the user and grant the default role in one transaction."""
@@ -94,6 +114,64 @@ class AuthService:
             username=user.username,
             full_name=user.full_name,
             is_active=user.is_active,
+            email_verified_at=user.email_verified_at,
             roles=await resolver.role_slugs(user.id),
             permissions=sorted(f"{r}:{a}" for r, a in permissions),
         )
+
+    # --- password reset ------------------------------------------------------
+
+    async def forgot_password(self, email: str) -> PendingEmail | None:
+        """Issue a reset link if the account exists. The endpoint answers the
+        same either way, so it can't be used to find registered emails."""
+        user = await self.users.get_by_email(email)
+        if not user or not user.is_active:
+            return None
+        minutes = settings.PASSWORD_RESET_TOKEN_MINUTES
+        raw = await self.tokens.issue(user.id, PASSWORD_RESET, timedelta(minutes=minutes))
+        await self.db.commit()
+        link = f"{settings.FRONTEND_URL}/reset-password?token={raw}"
+        return PendingEmail(
+            user.email,
+            f"{settings.PROJECT_NAME}: reset your password",
+            f"Someone asked to reset the password for this account.\n\n"
+            f"Reset it here (valid for {minutes} minutes):\n{link}\n\n"
+            f"If it wasn't you, ignore this email; your password stays the same.",
+        )
+
+    async def reset_password(self, raw_token: str, new_password: str) -> None:
+        """Set a new password from a reset link and end every session."""
+        user_id = await self.tokens.consume(raw_token, PASSWORD_RESET)
+        user = await self.users.get_by_id(user_id) if user_id else None
+        if not user or not user.is_active:
+            await self.db.rollback()
+            raise _INVALID_LINK
+        # update() commits, which also persists the consumed token.
+        await self.users.update(user, {"hashed_password": await hash_password(new_password)})
+        await revoke_all_for_user(self.redis, user.id)
+
+    # --- email verification --------------------------------------------------
+
+    async def request_email_verification(self, user: User) -> PendingEmail | None:
+        if user.email_verified_at is not None:
+            return None
+        hours = settings.EMAIL_VERIFY_TOKEN_HOURS
+        raw = await self.tokens.issue(user.id, EMAIL_VERIFY, timedelta(hours=hours))
+        await self.db.commit()
+        link = f"{settings.FRONTEND_URL}/verify-email?token={raw}"
+        return PendingEmail(
+            user.email,
+            f"{settings.PROJECT_NAME}: confirm your email",
+            f"Confirm your email address here (valid for {hours} hours):\n{link}",
+        )
+
+    async def verify_email(self, raw_token: str) -> None:
+        user_id = await self.tokens.consume(raw_token, EMAIL_VERIFY)
+        user = await self.users.get_by_id(user_id) if user_id else None
+        if not user:
+            await self.db.rollback()
+            raise _INVALID_LINK
+        if user.email_verified_at is None:
+            await self.users.update(user, {"email_verified_at": datetime.utcnow()})
+        else:
+            await self.db.commit()

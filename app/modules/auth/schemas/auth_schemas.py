@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field
@@ -29,6 +30,19 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8)
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8)
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
@@ -41,6 +55,7 @@ class CurrentUserResponse(BaseModel):
     username: Optional[str]
     full_name: Optional[str]
     is_active: bool
+    email_verified_at: Optional[datetime]
     roles: List[str]
     # "resource:action" strings; ["*:*"] for super_admin
     permissions: List[str]

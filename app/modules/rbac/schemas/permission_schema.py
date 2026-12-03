@@ -2,7 +2,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-# lowercase identifiers, e.g. "user", "chat_session"
+# lowercase identifiers, e.g. "user", "audit_log"
 _IDENT = r"^[a-z][a-z0-9_]*$"
 
 
