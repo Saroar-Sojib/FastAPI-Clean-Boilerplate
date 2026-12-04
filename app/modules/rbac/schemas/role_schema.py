@@ -13,8 +13,10 @@ class RoleCreate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    """``permission_ids`` replaces the role's whole permission list when given."""
+    """``permission_ids`` replaces the role's whole permission list when given.
+    ``slug`` can only be changed on non-system roles."""
 
+    slug: Optional[str] = Field(default=None, max_length=64, pattern=r"^[a-z][a-z0-9_]*$")
     name: Optional[str] = Field(default=None, max_length=120)
     description: Optional[str] = Field(default=None, max_length=255)
     is_active: Optional[bool] = None

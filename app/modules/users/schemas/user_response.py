@@ -15,6 +15,14 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class UserDetailResponse(UserResponse):
+    """Single-user view: same shape as ``/auth/me``."""
+
+    roles: List[str]
+    # "resource:action" strings; ["*:*"] for super_admin
+    permissions: List[str]
+
+
 class UserListResponse(BaseModel):
     data: List[UserResponse]
     page: int

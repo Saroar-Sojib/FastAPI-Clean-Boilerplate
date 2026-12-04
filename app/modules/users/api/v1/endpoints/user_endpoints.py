@@ -13,7 +13,11 @@ from app.modules.users.schemas.user_request import (
     UserCreate,
     UserUpdate,
 )
-from app.modules.users.schemas.user_response import UserListResponse, UserResponse
+from app.modules.users.schemas.user_response import (
+    UserDetailResponse,
+    UserListResponse,
+    UserResponse,
+)
 from app.modules.users.services.user_admin_service import UserAdminService
 from app.modules.users.services.user_service import UserService
 
@@ -40,13 +44,13 @@ async def list_users(
     return await service.list_users(is_active, page, page_size)
 
 
-@router.get("/{user_id}", response_model=UserResponse)
+@router.get("/{user_id}", response_model=UserDetailResponse)
 async def get_user(
     user_id: int,
     service: UserService = Depends(get_user_service),
     _actor: User = Depends(require_permission("user", "read")),
 ):
-    user = await service.get_by_id(user_id)
+    user = await service.get_detail(user_id)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
     return user

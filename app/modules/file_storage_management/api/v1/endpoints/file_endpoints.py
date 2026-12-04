@@ -54,7 +54,9 @@ async def get_file_url(
     service: FileService = Depends(get_file_service),
     actor: User = Depends(require_permission("file", "read")),
 ):
-    return FileUrlResponse(id=file_id, url=await service.download_url(file_id, actor))
+    return FileUrlResponse(
+        id=file_id, file_path=await service.download_path(file_id, actor)
+    )
 
 
 @router.delete("/{file_id}", status_code=status.HTTP_204_NO_CONTENT)

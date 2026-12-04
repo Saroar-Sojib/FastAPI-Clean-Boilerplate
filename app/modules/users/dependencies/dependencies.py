@@ -12,8 +12,8 @@ from app.modules.users.services.user_admin_service import UserAdminService
 from app.modules.users.services.user_service import UserService
 
 
-def get_user_service(db: AsyncSession = Depends(get_db)) -> UserService:
-    return UserService(db)
+def get_user_service(request: Request, db: AsyncSession = Depends(get_db)) -> UserService:
+    return UserService(db, get_redis(request))
 
 
 def get_user_admin_service(

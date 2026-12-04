@@ -58,6 +58,23 @@ class RoleService:
         if role.slug == SUPER_ADMIN and data.get("is_active") is False:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "super_admin cannot be disabled")
 
+        new_slug = data.get("slug")
+        if "slug" in data and new_slug is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "slug cannot be null")
+        if new_slug == role.slug:
+            data.pop("slug")
+        elif new_slug is not None:
+            if role.is_system:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"System role '{role.slug}' cannot change its slug",
+                )
+            # Soft-deleted roles still hold their slug (unique constraint).
+            if await self.repo.get_by_slug(new_slug, include_deleted=True):
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, f"Role slug '{new_slug}' already exists"
+                )
+
         permissions = None
         if payload.permission_ids is not None:
             permissions = await self._load_permissions(payload.permission_ids)
